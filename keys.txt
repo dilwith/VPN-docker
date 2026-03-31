@@ -1,0 +1,13 @@
+# =============================================================
+#  Chaves WireGuard — Laboratório VPN
+#  Gerado em: Mon Mar 30 14:44:40 -03 2026
+#  ATENCAO: Nunca compartilhe este arquivo!
+# =============================================================
+
+SITE_A_PRIVATE=wDRKCymT11nkjmY8FBt4Y4VnI6O2p8TC3QgmhzeZQkA=
+SITE_A_PUBLIC=XoSFvHBjUthLbywjgimt9xYAXahyqgNnTK5lXUrtUXg=
+
+SITE_B_PRIVATE=iLjuj8ioccWFt/eEPCP1o7oGWzr0JcZiuv5LWu6EoG4=
+SITE_B_PUBLIC=Jbojqfup1oDGowaKgP5Vk/Hr+gZ1OxT+0xQ3IVngpTg=
+
+PSK=7hPDYYBJVrl/Cr+T7L9tPNHKuXjyr51vAMVVSqwJxM0=

@@ -1,0 +1,188 @@
+version: '3.8'
+
+# ==============================================================
+#  Laboratório VPN Site-to-Site com WireGuard
+# ==============================================================
+#
+#  Topologia:
+#
+#  [client-a]──[web-a]        [web-b]
+#   10.0.1.50   10.0.1.10     10.0.2.10
+#       │              │           │
+#  ─────┴──────────────┤           ├────────────────────────
+#   Site A (Matriz)    │           │   Site B (Filial)
+#   10.0.1.0/24        │           │   10.0.2.0/24
+#                 [wg-site-a] ══════[wg-site-b]
+#                  10.0.1.1    VPN   10.0.2.1
+#                 192.168.100.10    192.168.100.20
+#                      │                  │
+#                 ─────┴──────────────────┴─────
+#                   Internet Simulada (Underlay)
+#                   192.168.100.0/24
+#
+#  Túnel VPN (Overlay): 10.200.200.0/24
+#    wg-site-a: 10.200.200.1
+#    wg-site-b: 10.200.200.2
+#
+#  IMPORTANTE: Execute ./setup.sh antes de docker compose up
+# ==============================================================
+
+networks:
+  # Underlay: Simula a internet pública entre os dois sites
+  internet:
+    name: vpn-internet
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 192.168.100.0/24
+          gateway: 192.168.100.1
+
+  # Rede interna do Site A (Matriz)
+  # gateway: .254 é usado pela bridge Docker; wg-site-a ocupa .1
+  site-a-internal:
+    name: vpn-site-a
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.0.1.0/24
+          gateway: 10.0.1.254
+
+  # Rede interna do Site B (Filial)
+  # gateway: .254 é usado pela bridge Docker; wg-site-b ocupa .1
+  site-b-internal:
+    name: vpn-site-b
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.0.2.0/24
+          gateway: 10.0.2.254
+
+services:
+
+  # ────────────────────────────────────────────────────────────
+  #  Gateway VPN — Site A (Matriz)
+  #  - internet:        192.168.100.10  (endpoint público)
+  #  - site-a-internal: 10.0.1.1        (gateway interno)
+  #  - wg0 (overlay):   10.200.200.1    (endpoint do túnel)
+  # ────────────────────────────────────────────────────────────
+  wg-site-a:
+    image: linuxserver/wireguard:latest
+    container_name: wg-site-a
+    hostname: wg-site-a
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - ./config/wg-site-a:/config
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Sao_Paulo
+    networks:
+      internet:
+        ipv4_address: 192.168.100.10
+      site-a-internal:
+        ipv4_address: 10.0.1.1
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────────
+  #  Gateway VPN — Site B (Filial)
+  #  - internet:        192.168.100.20  (endpoint público)
+  #  - site-b-internal: 10.0.2.1        (gateway interno)
+  #  - wg0 (overlay):   10.200.200.2    (endpoint do túnel)
+  # ────────────────────────────────────────────────────────────
+  wg-site-b:
+    image: linuxserver/wireguard:latest
+    container_name: wg-site-b
+    hostname: wg-site-b
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - ./config/wg-site-b:/config
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Sao_Paulo
+    networks:
+      internet:
+        ipv4_address: 192.168.100.20
+      site-b-internal:
+        ipv4_address: 10.0.2.1
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────────
+  #  Servidor Web Nginx — Site A
+  #  IP: 10.0.1.10
+  # ────────────────────────────────────────────────────────────
+  web-a:
+    image: nginx:alpine
+    container_name: web-a
+    hostname: web-a
+    command: >
+      sh -c "printf '<!DOCTYPE html><html><body style=\"font-family:sans-serif;text-align:center;padding:40px\">
+      <h1>&#127968; Site A — Matriz</h1>
+      <p>Servidor: <strong>web-a</strong> | IP: <strong>10.0.1.10</strong></p>
+      <p>Rede: <strong>10.0.1.0/24</strong></p></body></html>'
+      > /usr/share/nginx/html/index.html && nginx -g 'daemon off;'"
+    networks:
+      site-a-internal:
+        ipv4_address: 10.0.1.10
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────────
+  #  Servidor Web Nginx — Site B
+  #  IP: 10.0.2.10
+  # ────────────────────────────────────────────────────────────
+  web-b:
+    image: nginx:alpine
+    container_name: web-b
+    hostname: web-b
+    command: >
+      sh -c "printf '<!DOCTYPE html><html><body style=\"font-family:sans-serif;text-align:center;padding:40px\">
+      <h1>&#127970; Site B — Filial</h1>
+      <p>Servidor: <strong>web-b</strong> | IP: <strong>10.0.2.10</strong></p>
+      <p>Rede: <strong>10.0.2.0/24</strong></p></body></html>'
+      > /usr/share/nginx/html/index.html && nginx -g 'daemon off;'"
+    networks:
+      site-b-internal:
+        ipv4_address: 10.0.2.10
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────────
+  #  Cliente de Teste — Site A
+  #  IP: 10.0.1.50
+  #  Adiciona rota para Site B através do gateway VPN (10.0.1.1)
+  # ────────────────────────────────────────────────────────────
+  client-a:
+    image: alpine:latest
+    container_name: client-a
+    hostname: client-a
+    cap_add:
+      - NET_ADMIN
+    command: >
+      sh -c "
+        apk add --no-cache curl iputils iproute2 busybox-extras 2>/dev/null;
+        echo '[client-a] Adicionando rotas para Site B via gateway VPN...';
+        ip route add 10.0.2.0/24 via 10.0.1.1 2>/dev/null || true;
+        ip route add 10.200.200.0/24 via 10.0.1.1 2>/dev/null || true;
+        echo '[client-a] Tabela de rotas:';
+        ip route show;
+        echo '[client-a] Pronto para testes.';
+        sleep infinity
+      "
+    networks:
+      site-a-internal:
+        ipv4_address: 10.0.1.50
+    depends_on:
+      - wg-site-a
+    restart: unless-stopped
